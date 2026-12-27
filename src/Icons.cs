@@ -49,6 +49,14 @@ static class Icons {
                     g.DrawArc(p, 11, 3, 10, 10, -15, 300);
                     using (var thick = Stroke(color, 3f)) g.DrawLine(thick, 12.5f, 11.5f, 4.5f, 19.5f); break;
                 case "power": g.DrawArc(p, 4, 4.5f, 16, 16, -60, 300); g.DrawLine(p, 12, 2.5f, 12, 11); break;
+                case "search": g.DrawEllipse(p, 4, 4, 12, 12); g.DrawLine(p, 14.5f, 14.5f, 20, 20); break;
+                case "chip":
+                    g.DrawRectangle(p, 6, 6, 12, 12); g.DrawRectangle(p, 10, 10, 4, 4);
+                    foreach (var v in new[] { 9f, 15f }) {
+                        g.DrawLine(p, v, 2.5f, v, 6); g.DrawLine(p, v, 18, v, 21.5f);
+                        g.DrawLine(p, 2.5f, v, 6, v); g.DrawLine(p, 18, v, 21.5f, v);
+                    }
+                    break;
                 default:
                     foreach (var y in new[] { 6f, 12f, 18f }) { g.DrawLine(p, 9, y, 20, y); g.DrawLine(p, 4, y, 4.4f, y); }
                     break;

@@ -16,7 +16,7 @@ partial class MainForm {
     void FillJournal() {
         journalPage.Tiles.Clear(); journalPage.Actions.Clear();
         Pill_(journalPage, "Открыть файл", true, () => {
-            if (File.Exists(Journal.File_)) Launch("notepad.exe", "\"" + Journal.File_ + "\"");
+            if (File.Exists(Journal.File_)) Launch(Sys32("notepad.exe"), "\"" + Journal.File_ + "\"");
             else Status(G.Warn, "Журнал пока пуст.");
         });
         Pill_(journalPage, "Очистить журнал", false, () => {

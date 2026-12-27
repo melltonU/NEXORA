@@ -57,21 +57,19 @@ partial class MainForm {
             int i = n; var d = Data.Exp[i];
             var c = Add(p, names[i], "Проводник Windows", 2);
             c.HasToggle = true;
+            c.Help = Help.Exp[i]; c.Art = Help.ExpArt[i];
             c.Read = t => { t.On = ExpOn(d[1]) == onWhen[i]; Mark(t, t.On, "Включено", "Выключено", null); };
             c.Act = () => Run(ExpOn(d[1]) ? d[4] : d[5], "Проводник: " + names[i] + (c.On ? ", отменяю" : ", включаю") + "...");
         }
     }
 
     void BuildRepair() {
-        var p = NewPage("Ремонт", "wrench");
+        var p = repairPage = NewPage("Ремонт", "wrench");
         Action<string, string, string, string> tool = (title, sub, command, warn) =>
             Button_(p, title, sub, "Запустить", warn, () =>
-                Launch(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/k " + command));
+                Launch(Sys32("cmd.exe"), "/k " + command));
         tool("Проверка системных файлов", "SFC: ищет и чинит повреждённые файлы", "sfc /scannow", null);
         tool("Восстановление образа Windows", "DISM: может идти 5–20 минут", "DISM /Online /Cleanup-Image /RestoreHealth", null);
-        tool("Очистить кэш DNS", "Если не открываются сайты", "ipconfig /flushdns", null);
-        tool("Сброс сети", "Winsock и TCP/IP, нужна перезагрузка", "\"netsh winsock reset & netsh int ip reset & ipconfig /flushdns\"",
-            "Сетевые настройки сбросятся: вручную заданный IP и настройки VPN могут пропасть. После сброса нужна перезагрузка.");
     }
 
     void FillStartup() {

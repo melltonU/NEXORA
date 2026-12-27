@@ -18,6 +18,10 @@ class Tile {
     public bool HasToggle, On, Ready = true;
     public double Progress = -1;
     public Image Picture;
+    public float[] Graph;        // история значений 0..1
+    public string Help, Art;     // подсказка по значку «?» и схема «до и после»
+    public Rectangle Mark;
+    public readonly object MarkId = new object();
     public Color Dot = Color.Empty;  // индикатор состояния перед подписью
     public float Glow;          // подсветка при наведении 0..1
     public Action<Tile> Read;   // обновляет отображаемое состояние
@@ -30,6 +34,7 @@ class Pill { public string Text; public bool Primary; public Action Act; public 
 
 class Page {
     public string Name, Icon, Hint = "";
+    public bool Search;          // над карточками есть поле поиска
     public float Glow;
     public List<Pill> Actions = new List<Pill>();
     public List<Tile> Tiles = new List<Tile>();

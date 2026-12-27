@@ -22,7 +22,7 @@ partial class MainForm {
 
     void FillHome() {
         home.Tiles.Clear(); home.Actions.Clear();
-        ScriptPill(home, "Оптимизировать", true, Data.ApplyAll, ApplyWarn);
+        Pill_(home, "Оптимизировать", true, () => ApplyAllSafe("Оптимизировать"));
         ScriptPill(home, "Очистить мусор", false, Data.Cleanup, CleanWarn);
         Pill_(home, "Обновить", false, () => Run(null, "Обновляю..."));
 
@@ -34,6 +34,8 @@ partial class MainForm {
         var score = Add(home, ready ? "Применено твиков: " + applied + " из " + total : "Проверяю...",
             "Подробности в разделе «Оптимизация»", 1);
         score.Height = 90; score.Progress = ready ? (double)applied / total : 0;
+
+        AddMonitorTiles();
 
         const string NT = @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion";
         Add(home, "Система", Safe(() => {

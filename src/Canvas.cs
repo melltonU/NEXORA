@@ -26,7 +26,22 @@ class Canvas : Control {
     Rectangle view, bar;
     Rectangle[] nav = new Rectangle[0];
 
+    public readonly TextBox SearchBox = new TextBox();
+    Rectangle searchArea;
+
+    void PlaceSearch(bool show) {
+        if (!show) { if (SearchBox.Visible) SearchBox.Visible = false; return; }
+        var inner = new Rectangle(searchArea.X + G.S(44), searchArea.Y + (searchArea.Height - SearchBox.PreferredHeight) / 2,
+            searchArea.Width - G.S(58), SearchBox.PreferredHeight);
+        if (SearchBox.Bounds != inner) SearchBox.Bounds = inner;
+        if (!SearchBox.Visible) SearchBox.Visible = true;
+    }
+
     public Canvas() {
+        SearchBox.BorderStyle = BorderStyle.None; SearchBox.BackColor = G.Card; SearchBox.ForeColor = G.Text;
+        SearchBox.Font = G.Bold; SearchBox.Visible = false;
+        SearchBox.MouseWheel += (s, e) => OnMouseWheel(e);
+        Controls.Add(SearchBox);
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
             ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
         timer.Tick += (s, e) => Step();
@@ -34,10 +49,13 @@ class Canvas : Control {
 
     public void Animate() { timer.Start(); Invalidate(); }
 
+    public event Action<Page> Opened;
+
     public void Open(int index) {
         if (index == Current) return;
         Current = index; scroll = target = 0; fade = 0; hover = pressed = null;
         Animate();
+        if (Opened != null) Opened(Pages[index]);
     }
 
     static bool Near(ref float value, float goal, float speed) {
@@ -93,6 +111,10 @@ class Canvas : Control {
         var page = Pages[Current];
         int side = G.S(SideWidth), pad = G.S(28);
         view = new Rectangle(side + pad - G.S(6), G.S(100), Width - side - pad * 2 + G.S(18), Math.Max(10, Height - G.S(100) - G.S(66)));
+        if (page.Search) {
+            searchArea = new Rectangle(view.X + G.S(6), view.Y + G.S(4), view.Width - G.S(20), G.S(40));
+            view.Y += G.S(54); view.Height = Math.Max(10, view.Height - G.S(54));
+        }
         int gap = G.S(14), width = view.Width - G.S(20), x = 0, y = G.S(6);
         foreach (var pill in page.Actions) {
             int w = G.S(206);
@@ -131,6 +153,11 @@ class Canvas : Control {
         G.Write(g, page.Name, G.Title, new RectangleF(head - G.S(3), G.S(22), view.Width, G.S(44)), G.Text, false);
         G.Write(g, page.Hint, G.Body, new RectangleF(head, G.S(66), view.Width - G.S(20), G.S(24)), G.Muted, false);
 
+        PlaceSearch(page.Search);
+        if (page.Search) {
+            G.CardBox(g, searchArea, G.S(10), SearchBox.Focused ? 1f : 0f);
+            Icons.Draw(g, "search", new RectangleF(searchArea.X + G.S(14), searchArea.Y + G.S(11), G.S(18), G.S(18)), G.Accent2);
+        }
         var state = g.Save();
         g.SetClip(view);
         foreach (var pill in page.Actions) PaintButton(g, Shift(pill.Bounds), pill.Text, pill.Primary, pill.Glow, pill);
@@ -158,6 +185,29 @@ class Canvas : Control {
             using (var pen = new Pen(G.Accent2, G.S(2.5f))) g.DrawArc(pen, left, status.Y + G.S(11), G.S(16), G.S(16), spin, 260);
         } else Dot(g, left + G.S(8), status.Y + G.S(19), StatusColor);
         G.Write(g, Status, G.Small, new RectangleF(left + G.S(28), status.Y, status.Width - G.S(56), status.Height), G.Text, false);
+        foreach (var t in page.Tiles)
+            if (t.Help != null && hover == t.MarkId) PaintHelp(g, t);
+    }
+
+    void PaintHelp(Graphics g, Tile t) {
+        int width = G.S(380), pad = G.S(16), art = t.Art == null ? 0 : G.S(122);
+        var size = g.MeasureString(t.Help, G.Body, width - pad * 2);
+        int height = pad + G.S(30) + (int)Math.Ceiling(size.Height) + (art > 0 ? art + G.S(10) : 0) + pad;
+        var mark = t.Mark;
+        // под значком, а если не помещается, то над ним; всегда внутри окна
+        int x = Math.Max(G.S(8), Math.Min(Width - width - G.S(8), mark.Right - width + G.S(20)));
+        int y = mark.Bottom + G.S(8);
+        if (y + height > Height - G.S(8)) y = mark.Top - height - G.S(8);
+        y = Math.Max(G.S(8), y);
+        var box = new RectangleF(x, y, width, height);
+        G.Shadow(g, box, G.S(12));
+        G.Shadow(g, box, G.S(12));
+        G.Fill(g, box, G.S(12), G.Panel);
+        G.Border(g, box, G.S(12), G.Accent);
+        G.Write(g, t.Title, G.Bold, new RectangleF(x + pad - G.S(2), y + pad - G.S(4), width - pad * 2, G.S(24)), G.Accent2, false);
+        using (var brush = new SolidBrush(G.Text))
+            g.DrawString(t.Help, G.Body, brush, new RectangleF(x + pad, y + pad + G.S(28), width - pad * 2, size.Height + G.S(4)));
+        if (art > 0) global::Help.Draw(g, t.Art, new RectangleF(x + pad, y + height - pad - art, width - pad * 2, art));
     }
 
     static void Dot(Graphics g, float x, float y, Color c) {
@@ -226,7 +276,7 @@ class Canvas : Control {
     void PaintTile(Graphics g, Tile t, Rectangle r) {
         G.CardBox(g, r, G.S(14), t.Glow);
         t.Hot = Rectangle.Empty;
-        int right = G.S(18), mid = t.Progress >= 0 ? G.S(38) : r.Height / 2;
+        int right = G.S(18), mid = t.Progress >= 0 || t.Graph != null ? G.S(38) : r.Height / 2;
         if (t.HasToggle) {
             t.Hot = new Rectangle(r.Right - G.S(68), r.Y + mid - G.S(13), G.S(48), G.S(26));
             right = G.S(84);
@@ -239,8 +289,17 @@ class Canvas : Control {
             g.DrawImage(t.Picture, new Rectangle(r.X + G.S(18), r.Y + mid - G.S(16), G.S(32), G.S(32)));
             left = G.S(64);
         }
-        float width = r.Width - left - right, textTop = r.Y + (t.Progress >= 0 ? G.S(12) : (r.Height - G.S(50)) / 2);
-        G.Write(g, t.Title, G.Bold, new RectangleF(r.X + left, textTop, width, G.S(26)), G.Text, false);
+        float width = r.Width - left - right, textTop = r.Y + (t.Progress >= 0 || t.Graph != null ? G.S(12) : (r.Height - G.S(50)) / 2);
+        float titleWidth = width;
+        t.Mark = Rectangle.Empty;
+        if (t.Help != null) {
+            t.Mark = new Rectangle(r.Right - right - G.S(20), (int)textTop + G.S(3), G.S(20), G.S(20));
+            titleWidth -= G.S(28);
+            bool over = hover == t.MarkId;
+            G.Fill(g, t.Mark, G.S(10), over ? G.Accent : G.Line);
+            G.Write(g, "?", G.Bold, new RectangleF(t.Mark.X - G.S(3), t.Mark.Y, G.S(26), G.S(20)), over ? Color.White : G.Muted, true);
+        }
+        G.Write(g, t.Title, G.Bold, new RectangleF(r.X + left, textTop, titleWidth, G.S(26)), G.Text, false);
         float subLeft = r.X + left;
         if (!t.Dot.IsEmpty) { Dot(g, subLeft + G.S(8), textTop + G.S(38), t.Dot); subLeft += G.S(18); width -= G.S(18); }
         G.Write(g, t.Sub, G.Small, new RectangleF(subLeft, textTop + G.S(27), width, G.S(22)), G.Muted, false);
@@ -252,6 +311,18 @@ class Canvas : Control {
                 using (var path = G.Round(line, G.S(3)))
                 using (var brush = new LinearGradientBrush(new RectangleF(line.X - 1, line.Y, line.Width + 2, line.Height), G.Accent, G.Accent2, 0f))
                     g.FillPath(brush, path);
+        }
+        if (t.Graph != null) {
+            var area = new RectangleF(r.X + G.S(20), r.Y + G.S(66), r.Width - G.S(40), r.Height - G.S(78));
+            var pts = new PointF[t.Graph.Length];
+            for (int i = 0; i < pts.Length; i++)
+                pts[i] = new PointF(area.X + i * area.Width / (pts.Length - 1), area.Bottom - Math.Max(0, Math.Min(1, t.Graph[i])) * area.Height);
+            using (var path = new GraphicsPath()) {
+                path.AddLines(pts); path.AddLine(pts[pts.Length - 1], new PointF(area.Right, area.Bottom));
+                path.AddLine(area.Right, area.Bottom, area.X, area.Bottom); path.CloseFigure();
+                using (var fill = new SolidBrush(G.A(45, G.Accent))) g.FillPath(fill, path);
+            }
+            using (var pen = new Pen(G.Accent2, G.S(1.6f))) g.DrawLines(pen, pts);
         }
         if (t.HasToggle) PaintToggle(g, t);
         else if (t.ButtonText != null) PaintButton(g, t.Hot, t.ButtonText, false, t.Glow, t);
@@ -274,7 +345,10 @@ class Canvas : Control {
         for (int i = 0; i < nav.Length; i++) if (nav[i].Contains(p)) return Pages[i];
         if (!view.Contains(p)) return null;
         foreach (var pill in Pages[Current].Actions) if (Shift(pill.Bounds).Contains(p)) return pill;
-        foreach (var t in Pages[Current].Tiles) if (t.Act != null && t.Ready && t.Hot.Contains(p)) return t;
+        foreach (var t in Pages[Current].Tiles) {
+            if (t.Help != null && t.Mark.Contains(p)) return t.MarkId;
+            if (t.Act != null && t.Ready && t.Hot.Contains(p)) return t;
+        }
         return null;
     }
 
@@ -305,6 +379,6 @@ class Canvas : Control {
         if (was == null || Busy || Hit(e.Location) != was) return;
         if (was is Page) Open(Pages.IndexOf((Page)was));
         else if (was is Pill) ((Pill)was).Act();
-        else ((Tile)was).Act();
+        else if (was is Tile) ((Tile)was).Act();
     }
 }

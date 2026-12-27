@@ -14,9 +14,26 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 partial class MainForm {
+    static string Sys32(string file) { return Path.Combine(Environment.SystemDirectory, file); }
+
+    // Программа работает от администратора, поэтому дочерним процессам нельзя доверять
+    // переменным пользователя и искать программы в текущей папке
+    static ProcessStartInfo Hidden(string file, string args) {
+        var p = new ProcessStartInfo(file, args);
+        p.UseShellExecute = false; p.CreateNoWindow = true; p.WorkingDirectory = Environment.SystemDirectory;
+        string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        p.EnvironmentVariables["SystemRoot"] = windows;
+        p.EnvironmentVariables["windir"] = windows;
+        p.EnvironmentVariables["ComSpec"] = Sys32("cmd.exe");
+        p.EnvironmentVariables["PSModulePath"] = Sys32(@"WindowsPowerShell\v1.0\Modules") + ";" +
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"WindowsPowerShell\Modules");
+        p.EnvironmentVariables["NoDefaultCurrentDirectoryInExePath"] = "1";
+        return p;
+    }
+
     static string PowerShell(string command) {
-        var p = new ProcessStartInfo("powershell.exe", "-NoProfile -Command \"" + command + "\"");
-        p.UseShellExecute = false; p.CreateNoWindow = true; p.RedirectStandardOutput = true;
+        var p = Hidden(Sys32(@"WindowsPowerShell\v1.0\powershell.exe"), "-NoProfile -Command \"" + command + "\"");
+        p.RedirectStandardOutput = true;
         using (var proc = Process.Start(p)) {
             string s = proc.StandardOutput.ReadToEnd(); proc.WaitForExit(); return s.Trim();
         }
@@ -43,9 +60,10 @@ partial class MainForm {
         File.WriteAllText(file, text.Replace("\n", "\r\n"), Encoding.ASCII);
         var failed = new List<string>();
         try {
-            var p = new ProcessStartInfo("cmd.exe", "/c \"" + file + "\"");
-            p.UseShellExecute = false; p.CreateNoWindow = true; p.RedirectStandardOutput = true;
+            var p = Hidden(Sys32("cmd.exe"), "/c \"" + file + "\"");
+            p.RedirectStandardOutput = true; p.RedirectStandardInput = true;
             using (var proc = Process.Start(p)) {
+                proc.StandardInput.Close(); // чтобы ни одна команда не зависла, ожидая ответа
                 // читаем построчно: проводник, запущенный из скрипта, может держать вывод открытым
                 proc.OutputDataReceived += (s, e) => {
                     int n;
@@ -76,6 +94,7 @@ partial class MainForm {
                 power = PowerShell(Data.PowerQuery);
                 installed = PowerShell("Get-AppxPackage -AllUsers | Select-Object -ExpandProperty Name");
                 gpu = PowerShell("(Get-CimInstance Win32_VideoController).Name");
+                disks = PowerShell(DiskScript);
             });
             ready = true;
             if (failed != null && failed.Count > 0)
@@ -87,6 +106,7 @@ partial class MainForm {
             Status(G.Warn, "Ошибка: " + ex.Message);
         }
         ui.Busy = false;
-        FillHome(); FillStartup(); FillJournal(); ReadAll();
+        try { FillHome(); FillStartup(); FillJournal(); FillDisks(); ReadAll(); }
+        catch (Exception ex) { Status(G.Warn, "Не удалось обновить экран: " + ex.Message); }
     }
 }

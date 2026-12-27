@@ -33,7 +33,11 @@ partial class MainForm : Form {
             } catch { MessageBox.Show("Нужны права администратора.", "NEXORA"); }
             return;
         }
-        Application.Run(new MainForm());
+        bool first;
+        using (new System.Threading.Mutex(true, @"Local\NEXORA_single", out first)) {
+            if (!first) { MessageBox.Show("NEXORA уже запущена.", "NEXORA"); return; }
+            Application.Run(new MainForm());
+        }
     }
 
     MainForm() {
@@ -53,9 +57,11 @@ partial class MainForm : Form {
 
         home = NewPage("Главная", "home");
         BuildStart(); BuildSystem(); BuildInstall(); BuildApps(); BuildExplorer(); BuildRepair();
+        BuildFiles(); BuildHardware();
         startupPage = NewPage("Автозагрузка", "power");
         journalPage = NewPage("Журнал", "journal");
-        FillHome(); FillStartup(); FillJournal(); ReadAll();
+        FillHome(); FillStartup(); FillJournal(); FillDisks(); ReadAll();
+        Shown += (s, e) => StartMonitor();
         Shown += (s, e) => Run(null, "Проверяю состояние...");
     }
 
@@ -87,8 +93,17 @@ partial class MainForm : Form {
             case "Ремонт": return "Проверка и восстановление системы";
             case "Автозагрузка": return "Что запускается вместе с Windows";
             case "Журнал": return "Что и когда менялось";
+            case "Файлы": return "Поиск по всем дискам и что занимает место";
+            case "Железо": return "Из чего собран компьютер";
             default: return "";
         }
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e) {
+        if (ui.Busy && e.CloseReason == CloseReason.UserClosing &&
+            !Confirm("Команды ещё выполняются. Если закрыть сейчас, изменения могут примениться не полностью."))
+            e.Cancel = true;
+        base.OnFormClosing(e);
     }
 
     Page NewPage(string name, string icon) {
